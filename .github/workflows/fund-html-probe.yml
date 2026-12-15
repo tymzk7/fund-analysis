@@ -17,6 +17,15 @@ jobs:
           from urllib.request import Request, build_opener, HTTPRedirectHandler
           from urllib.robotparser import RobotFileParser
           import time
+          from html.parser import HTMLParser
+          from collections import Counter
+          class Structure(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.tags = Counter()
+              def handle_starttag(self, tag, attrs):
+                  if tag in ('table', 'thead', 'tbody', 'tr', 'td', 'th', 'article', 'section', 'script'):
+                      self.tags[tag] += 1
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
                   return None
@@ -49,7 +58,9 @@ jobs:
                   body, kind = get(path, 8000000)
                   if kind != "text/html":
                       raise ValueError("unexpected_content_type")
-                  print(path, "HTTP 200", kind, "bytes", len(body))
+                  parser = Structure()
+                  parser.feed(body.decode("utf-8-sig"))
+                  print(path, "HTTP 200", kind, "bytes", len(body), "tag counts", dict(parser.tags))
               except ValueError as exc:
                   print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type") else type(exc).__name__)
                   failed = True
