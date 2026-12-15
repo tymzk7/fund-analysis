@@ -26,18 +26,30 @@ jobs:
                   self.stack = []
                   self.matches = Counter()
                   self.target = ''
+                  self.contexts = Counter()
+                  self.frames = []
               def handle_starttag(self, tag, attrs):
                   if tag not in ('area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'):
                       self.stack.append(tag)
+                      self.frames.append({'tag': tag, 'children': Counter(), 'hit': False})
+                  if len(self.frames) > 1 and self.frames[-1]['tag'] == tag:
+                      self.frames[-2]['children'][tag] += 1
                   if tag in ('table', 'thead', 'tbody', 'tr', 'td', 'th', 'article', 'section', 'script'):
                       self.tags[tag] += 1
               def handle_endtag(self, tag):
                   if tag in self.stack:
                       i = len(self.stack) - 1 - self.stack[::-1].index(tag)
+                      for frame in reversed(self.frames[i:]):
+                          if frame['hit'] and frame['tag'] in ('tr', 'div', 'section', 'table'):
+                              signature = frame['tag'] + ':' + ','.join(k + '=' + str(v) for k,v in sorted(frame['children'].items()))
+                              self.contexts[signature] += 1
+                      del self.frames[i:]
                       del self.stack[i:]
               def handle_data(self, data):
                   if self.target in data and self.target and not any(t in self.stack for t in ('script','style')):
                       self.matches['/'.join(self.stack[-8:])] += 1
+                      for frame in self.frames[-5:]:
+                          frame['hit'] = True
           class NoRedirect(HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
                   return None
@@ -74,6 +86,7 @@ jobs:
                   parser.target = "オール・カントリー" if path == "/index-fund/" else "イノベーション・インサイト世界株式戦略ファンド"
                   parser.feed(body.decode("utf-8-sig"))
                   print(path, "target text ancestor paths", dict(parser.matches))
+                  print(path, "target context shapes", dict(parser.contexts))
                   print(path, "HTTP 200", kind, "bytes", len(body), "tag counts", dict(parser.tags))
               except ValueError as exc:
                   print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type") else type(exc).__name__)
