@@ -18,6 +18,7 @@ jobs:
           from urllib.request import Request, build_opener, HTTPRedirectHandler
           from urllib.robotparser import RobotFileParser
           import time
+          import re
           from funds.html_rows import candidates
           from funds.kabulab import NAMES
           from html.parser import HTMLParser
@@ -93,8 +94,19 @@ jobs:
                   if path == "/index-fund/":
                       rows = candidates(body, NAMES["all_country"])
                       print(path, "exact candidate count", len(rows))
-                      if not rows:
-                          raise ValueError("no exact candidate")
+                      if len(rows) != 1:
+                          raise ValueError("ambiguous candidate count")
+                      def shape(value):
+                          if value == NAMES["all_country"]:
+                              return "fund_name"
+                          if re.fullmatch(r"[0-9,]+円?", value):
+                              return "unsigned_number"
+                          if re.search(r"[0-9]", value) and "%" in value:
+                              return "percentage"
+                          if re.search(r"[0-9]", value):
+                              return "mixed_numeric"
+                          return "text" if value else "empty"
+                      print(path, "candidate column types", [shape(v) for v in rows[0]])
                   print(path, "HTTP 200", kind, "bytes", len(body), "tag counts", dict(parser.tags))
               except ValueError as exc:
                   print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type") else type(exc).__name__)
