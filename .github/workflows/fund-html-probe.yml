@@ -26,8 +26,12 @@ jobs:
           def get(path, limit):
               with opener.open(Request(base + path, headers={"User-Agent": agent}), timeout=15) as r:
                   body = r.read(limit + 1)
-                  if r.status != 200 or not body or len(body) > limit:
-                      raise ValueError("Unexpected response")
+                  if r.status != 200:
+                      raise ValueError("unexpected_status")
+                  if not body:
+                      raise ValueError("empty_body")
+                  if len(body) > limit:
+                      raise ValueError("size_limit_exceeded")
                   return body, r.headers.get_content_type()
           body, kind = get("/robots.txt", 262144)
           if kind != "text/plain":
@@ -42,10 +46,13 @@ jobs:
                   continue
               time.sleep(max(5, robots.crawl_delay(agent) or 0))
               try:
-                  body, kind = get(path, 2000000)
+                  body, kind = get(path, 8000000)
                   if kind != "text/html":
-                      raise ValueError("Unexpected content type")
+                      raise ValueError("unexpected_content_type")
                   print(path, "HTTP 200", kind, "bytes", len(body))
+              except ValueError as exc:
+                  print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type") else type(exc).__name__)
+                  failed = True
               except Exception as exc:
                   print(path, type(exc).__name__)
                   failed = True
