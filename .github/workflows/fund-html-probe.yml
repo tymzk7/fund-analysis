@@ -1,5 +1,6 @@
 name: Fund HTML probe
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
@@ -18,6 +19,10 @@ jobs:
           from urllib.request import Request, build_opener, HTTPRedirectHandler
           from urllib.robotparser import RobotFileParser
           import time
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from funds.innovation_card import extract_card
+          print('Probe JST:', datetime.now(ZoneInfo('Asia/Tokyo')).isoformat())
           import re
           from funds.html_rows import candidates, extract_index_nav
           from funds.innovation_shapes import inspect as inspect_innovation
@@ -125,6 +130,12 @@ jobs:
                       shapes = inspect_innovation(body)
                       print(path, "innovation target paths", shapes["target_paths"])
                       print(path, "innovation nearby label shapes", shapes["nearby_label_shapes"])
+                      try:
+                          card = extract_card(body)
+                          print(path, "explicit card schema matched", True, "stage", card["stage"])
+                      except (ValueError, KeyError):
+                          print(path, "explicit card schema matched", False)
+                          raise ValueError("innovation card schema mismatch")
                       if not shapes["target_paths"] or not shapes["nearby_label_shapes"]:
                           raise ValueError("innovation card structure missing")
                   print(path, "HTTP 200", kind, "bytes", len(body), "tag counts", dict(parser.tags))
