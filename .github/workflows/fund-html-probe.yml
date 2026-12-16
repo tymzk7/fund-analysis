@@ -125,6 +125,8 @@ jobs:
                       shapes = inspect_innovation(body)
                       print(path, "innovation target paths", shapes["target_paths"])
                       print(path, "innovation nearby label shapes", shapes["nearby_label_shapes"])
+                      if not shapes["target_paths"] or not shapes["nearby_label_shapes"]:
+                          raise ValueError("innovation card structure missing")
                   print(path, "HTTP 200", kind, "bytes", len(body), "tag counts", dict(parser.tags))
               except ValueError as exc:
                   print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type") else type(exc).__name__)
