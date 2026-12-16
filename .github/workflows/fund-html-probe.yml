@@ -19,7 +19,7 @@ jobs:
           from urllib.robotparser import RobotFileParser
           import time
           import re
-          from funds.html_rows import candidates
+          from funds.html_rows import candidates, extract_index_nav
           from funds.kabulab import NAMES
           from html.parser import HTMLParser
           from collections import Counter
@@ -107,6 +107,8 @@ jobs:
                               return "mixed_numeric"
                           return "text" if value else "empty"
                       print(path, "candidate column types", [shape(v) for v in rows[0]])
+                      extracted = extract_index_nav(body, NAMES["all_country"])
+                      print(path, "schema-driven NAV extraction", "valid" if extracted["nav"] > 0 and extracted["previous_nav"] > 0 else "invalid")
                       from funds.html_rows import Rows, normalize
                       tables = re.findall(r"<table\b[^>]*>.*?</table\s*>", body.decode("utf-8-sig"), re.I | re.S)
                       for table in tables:
