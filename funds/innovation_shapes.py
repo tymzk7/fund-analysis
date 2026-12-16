@@ -41,7 +41,7 @@ class CardShapes(HTMLParser):
                     self.stack = self.stack[:p]
                     break
 
-def inspect(body):
+def parse_tree(body):
     if not body or len(body)>8_000_000:
         raise ValueError("invalid HTML size")
     tree=CardShapes()
@@ -60,6 +60,10 @@ def inspect(body):
     for index, node in enumerate(tree.nodes):
         if node["parent"] is None:
             propagate(index)
+    return tree
+
+def inspect(body):
+    tree = parse_tree(body)
     target_nodes=[i for i,n in enumerate(tree.nodes)
                   if TARGET in n.get("joined", "") and n["tag"] not in {"head","title","script","style","template","noscript"}]
     if not target_nodes:
@@ -82,7 +86,7 @@ def inspect(body):
             node=tree.nodes[ancestor]
             for child in node["children"]:
                 sub=tree.nodes[child]
-                text=sub["joined"]
+                text=sub.get("joined", "")
                 labels=[label for label in LABELS if label != "円" and label in text]
                 if labels:
                     key=node["tag"]+">"+sub["tag"]+":"+("|".join(labels))
