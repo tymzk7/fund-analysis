@@ -28,3 +28,12 @@ card was updated. Do **not** adapt the parsed numbers to a dated or final
 In particular, the generic header `基準価額` is not proof of finality.
 The separate innovation fund card still needs a verified selector and dated
 fixture; do not reuse the index-table schema for it.
+
+## Merge and operation gates
+
+PR checks are offline synthetic tests and existing regression checks. External
+connectivity, robots review and HTML probes are manual workflows only. The
+HTML probe requires explicit access confirmation; a schema mismatch still
+fails the probe. The innovation card parser is experimental and currently
+fails against the observed live schema. No collector or schedule is enabled.
+See time-window-verification.md for morning/evening acceptance requirements.
