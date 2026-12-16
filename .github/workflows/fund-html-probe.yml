@@ -20,6 +20,7 @@ jobs:
           import time
           import re
           from funds.html_rows import candidates, extract_index_nav
+          from funds.innovation_shapes import inspect as inspect_innovation
           from funds.kabulab import NAMES
           from html.parser import HTMLParser
           from collections import Counter
@@ -120,6 +121,10 @@ jobs:
                               p.feed(header.group())
                               labels = ("基準価額", "純資産", "前日比", "騰落率", "ファンド", "更新", "確定", "予想", "前日", "当日", "昨日", "今日", "最新", "速報", "暫定", "最終", "現在", "前営業日", "翌営業日", "基準日", "実績", "推定", "日付")
                               print(path, "header semantic matches", [[ [label for label in labels if label in cell] for cell in row] for row in p.rows])
+                  if path == "/maitsuki-bunpai/innovation-insight/":
+                      shapes = inspect_innovation(body)
+                      print(path, "innovation target paths", shapes["target_paths"])
+                      print(path, "innovation nearby label shapes", shapes["nearby_label_shapes"])
                   print(path, "HTTP 200", kind, "bytes", len(body), "tag counts", dict(parser.tags))
               except ValueError as exc:
                   print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type") else type(exc).__name__)
