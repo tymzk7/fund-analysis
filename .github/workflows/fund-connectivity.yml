@@ -1,0 +1,15 @@
+name: Fund source connectivity
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Resolve public source
+        run: getent ahosts kabu-lab.com
+      - name: Check robots endpoint without publishing content
+        run: |
+          curl --silent --show-error --connect-timeout 10 --max-time 20 --proto '=https' --output /dev/null --write-out 'HTTP %{http_code} Content-Type %{content_type}\n' --fail https://kabu-lab.com/robots.txt
