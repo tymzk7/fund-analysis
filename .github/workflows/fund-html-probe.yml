@@ -1,5 +1,8 @@
 name: Fund HTML probe
 on:
+  schedule:
+    - cron: '0 23 * * 0-5'
+    - cron: '0 12 * * 1-5'
   workflow_dispatch:
     inputs:
       access_confirmed:
@@ -11,12 +14,28 @@ permissions:
   contents: read
 jobs:
   probe:
-    if: inputs.access_confirmed == true
+    if: github.event_name == 'schedule' || inputs.access_confirmed == true
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
       - uses: actions/checkout@v4
+      - name: Check scheduled trial window
+        id: window
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime, date
+          from zoneinfo import ZoneInfo
+          today = datetime.now(ZoneInfo('Asia/Tokyo')).date()
+          allowed = os.environ['EVENT_NAME'] != 'schedule' or date(2026, 12, 17) <= today <= date(2026, 12, 23)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('allowed=' + str(allowed).lower(), file=f)
+          print('Trial window:', 'active' if allowed else 'expired or not started')
+          PY
       - name: Probe public pages without retaining content
+        if: steps.window.outputs.allowed == 'true'
         run: |
           python - <<'PY'
           from urllib.request import Request, build_opener, HTTPRedirectHandler
