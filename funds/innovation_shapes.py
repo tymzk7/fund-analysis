@@ -4,7 +4,6 @@ A signature is safe to print publicly: it contains only ancestor tags and
 allowlisted labels. It does not assert that any given value is current/final.
 """
 from html.parser import HTMLParser
-import re
 import unicodedata
 
 LABELS = ("基準価額", "前日", "基準日", "更新日", "更新日時", "確定", "速報", "暫定", "最終予想", "予想", "上限", "下限", "レンジ", "分配金", "円")
@@ -20,8 +19,7 @@ class CardShapes(HTMLParser):
         self.stack = []
         self.hidden = 0
     def handle_starttag(self, tag, attrs):
-        attrs = dict(attrs)
-        node = {"tag": tag, "parent": len(self.stack)-1 if self.stack else None,
+        node = {"tag": tag, "parent": self.stack[-1] if self.stack else None,
                 "text": [], "children": []}
         i = len(self.nodes)
         self.nodes.append(node)
@@ -49,10 +47,23 @@ def inspect(body):
     tree=CardShapes()
     tree.feed(body.decode("utf-8-sig"))
     tree.close()
-    for node in tree.nodes:
-        node["joined"] = norm("".join(node["text"]))
+    def propagate(index):
+        node = tree.nodes[index]
+        if node["tag"] in {"head", "script", "style", "template", "noscript"}:
+            node["joined"] = ""
+            return ""
+        parts = list(node["text"])
+        for child in node["children"]:
+            parts.append(propagate(child))
+        node["joined"] = norm(" ".join(parts))
+        return node["joined"]
+    for index, node in enumerate(tree.nodes):
+        if node["parent"] is None:
+            propagate(index)
     target_nodes=[i for i,n in enumerate(tree.nodes)
-                  if TARGET in n["joined"] and n["tag"] not in {"title","script","style"}]
+                  if TARGET in n.get("joined", "") and n["tag"] not in {"head","title","script","style","template","noscript"}]
+    if not target_nodes:
+        raise ValueError("fund not found in visible DOM")
     paths={}
     for i in target_nodes:
         ancestors=[]
@@ -77,4 +88,6 @@ def inspect(body):
                     key=node["tag"]+">"+sub["tag"]+":"+("|".join(labels))
                     hints[key]=hints.get(key,0)+1
             ancestor=node["parent"]
+    if not hints:
+        raise ValueError("fund card label context not found")
     return {"target_paths":paths,"nearby_label_shapes":hints}
