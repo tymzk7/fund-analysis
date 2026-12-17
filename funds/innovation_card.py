@@ -96,7 +96,7 @@ def extract_nested_final(body, fund_id="innovation"):
             if len(previous) != 1 or yen(nav) <= 0 or yen(previous[0]) <= 0:
                 continue
             matches.append(dict(name=NAMES[fund_id], stage="確定値", nav=nav,
-                                previous_nav=previous[0], basis_month_day=(month, day)))
+                                previous_nav=previous[0], basis_month_day=(month, day), basis_date_raw=date_text))
     if len(matches) != 1:
         raise ValueError("missing or duplicate nested final card")
     return matches[0]
