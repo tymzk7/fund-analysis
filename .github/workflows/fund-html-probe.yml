@@ -1,8 +1,8 @@
 name: Fund HTML probe
 on:
   schedule:
-    - cron: '0 23 * * 0-5'
-    - cron: '0 12 * * 1-5'
+    - cron: '5 23 * * 0-5'
+    - cron: '5 12 * * 1-5'
   workflow_dispatch:
     inputs:
       access_confirmed:
@@ -36,6 +36,8 @@ jobs:
           PY
       - name: Probe public pages without retaining content
         if: steps.window.outputs.allowed == 'true'
+        env:
+          TRIGGER_CRON: ${{ github.event.schedule }}
         run: |
           python - <<'PY'
           from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -44,7 +46,21 @@ jobs:
           from datetime import datetime
           from zoneinfo import ZoneInfo
           from funds.innovation_card import extract_card
-          print('Probe JST:', datetime.now(ZoneInfo('Asia/Tokyo')).isoformat())
+          import os
+          from datetime import timedelta
+          now = datetime.now(ZoneInfo('Asia/Tokyo'))
+          print('Probe JST:', now.isoformat())
+          cron = os.environ.get('TRIGGER_CRON', '')
+          if cron:
+              hour = 8 if cron == '5 23 * * 0-5' else 21
+              planned = now.replace(hour=hour, minute=5, second=0, microsecond=0)
+              if planned > now:
+                  planned -= timedelta(days=1)
+              while planned.weekday() > (5 if hour == 8 else 4):
+                  planned -= timedelta(days=1)
+              print('Latest eligible scheduled JST:', planned.isoformat(), 'delay minutes:', round((now-planned).total_seconds()/60, 1))
+          from pathlib import Path
+          from funds.fixture_html import sanitize
           import re
           from funds.html_rows import candidates, extract_index_nav
           from funds.innovation_shapes import inspect as inspect_innovation
@@ -114,6 +130,11 @@ jobs:
                   body, kind = get(path, 8000000)
                   if kind != "text/html":
                       raise ValueError("unexpected_content_type")
+                  fixture = sanitize(body)
+                  directory = Path("probe-fixtures")
+                  directory.mkdir(exist_ok=True)
+                  fund = "all_country" if path == "/index-fund/" else "innovation"
+                  (directory / (now.strftime("%Y%m%dT%H%M%S") + "-" + fund + ".html")).write_text(fixture, encoding="utf-8")
                   parser = Structure()
                   parser.target = "オール・カントリー" if path == "/index-fund/" else "イノベーション・インサイト世界株式戦略ファンド"
                   parser.feed(body.decode("utf-8-sig"))
@@ -135,8 +156,6 @@ jobs:
                               return "mixed_numeric"
                           return "text" if value else "empty"
                       print(path, "candidate column types", [shape(v) for v in rows[0]])
-                      extracted = extract_index_nav(body, NAMES["all_country"])
-                      print(path, "schema-driven NAV extraction", "valid" if extracted["nav"] > 0 and extracted["previous_nav"] > 0 else "invalid")
                       from funds.html_rows import Rows, normalize
                       tables = re.findall(r"<table\b[^>]*>.*?</table\s*>", body.decode("utf-8-sig"), re.I | re.S)
                       for table in tables:
@@ -148,6 +167,8 @@ jobs:
                               p.feed(header.group())
                               labels = ("基準価額", "純資産", "前日比", "騰落率", "ファンド", "更新", "確定", "予想", "前日", "当日", "昨日", "今日", "最新", "速報", "暫定", "最終", "現在", "前営業日", "翌営業日", "基準日", "実績", "推定", "日付")
                               print(path, "header semantic matches", [[ [label for label in labels if label in cell] for cell in row] for row in p.rows])
+                      extracted = extract_index_nav(body, NAMES["all_country"])
+                      print(path, "schema-driven NAV extraction valid")
                   if path == "/maitsuki-bunpai/innovation-insight/":
                       shapes = inspect_innovation(body)
                       print(path, "innovation target paths", shapes["target_paths"])
@@ -155,14 +176,14 @@ jobs:
                       try:
                           card = extract_card(body)
                           print(path, "explicit card schema matched", True, "stage", card["stage"])
-                      except (ValueError, KeyError):
-                          print(path, "explicit card schema matched", False)
+                      except (ValueError, KeyError) as exc:
+                          print(path, "explicit card schema matched", False, "reason", str(exc) if str(exc) in ("missing or duplicate card", "missing required card fields", "duplicate card field", "invalid basis date", "unknown stage", "missing or invalid NAV") else type(exc).__name__)
                           raise ValueError("innovation card schema mismatch")
                       if not shapes["target_paths"] or not shapes["nearby_label_shapes"]:
                           raise ValueError("innovation card structure missing")
                   print(path, "HTTP 200", kind, "bytes", len(body), "tag counts", dict(parser.tags))
               except ValueError as exc:
-                  print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type") else type(exc).__name__)
+                  print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type", "ambiguous NAV header", "ambiguous header layout", "missing or duplicate fund row", "invalid NAV", "nested table", "incomplete table", "unclosed cell", "innovation card schema mismatch") else type(exc).__name__)
                   failed = True
               except Exception as exc:
                   print(path, type(exc).__name__)
@@ -170,3 +191,11 @@ jobs:
           if failed:
               raise SystemExit(1)
           PY
+      - name: Upload sanitized diagnostic fixtures
+        if: always() && steps.window.outputs.allowed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fund-fixtures-${{ github.run_id }}-${{ github.run_attempt }}
+          path: probe-fixtures/*.html
+          retention-days: 7
+          if-no-files-found: warn
