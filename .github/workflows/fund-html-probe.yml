@@ -45,7 +45,7 @@ jobs:
           import time
           from datetime import datetime
           from zoneinfo import ZoneInfo
-          from funds.innovation_card import extract_card
+          from funds.innovation_card import extract_card, extract_nested_final
           import os
           from datetime import timedelta
           now = datetime.now(ZoneInfo('Asia/Tokyo'))
@@ -178,6 +178,11 @@ jobs:
                           print(path, "explicit card schema matched", True, "stage", card["stage"])
                       except (ValueError, KeyError) as exc:
                           print(path, "explicit card schema matched", False, "reason", str(exc) if str(exc) in ("missing or duplicate card", "missing required card fields", "duplicate card field", "invalid basis date", "unknown stage", "missing or invalid NAV") else type(exc).__name__)
+                          try:
+                              partial = extract_nested_final(body)
+                              print(path, "nested final NAV extraction valid; basis year unresolved")
+                          except ValueError:
+                              print(path, "nested final NAV extraction failed")
                           raise ValueError("innovation card schema mismatch")
                       if not shapes["target_paths"] or not shapes["nearby_label_shapes"]:
                           raise ValueError("innovation card structure missing")
