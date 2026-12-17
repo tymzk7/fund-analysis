@@ -54,3 +54,49 @@ def extract_card(body, fund_id="innovation"):
         if key not in fields or yen(fields[key]) <= 0:
             raise ValueError("missing or invalid NAV")
     return dict(fields, name=NAMES[fund_id])
+
+def extract_nested_final(body, fund_id="innovation"):
+    """Extract observed final-card fields; year remains explicitly unresolved."""
+    tree = parse_tree(body)
+    nodes = tree.nodes
+    def children(n):
+        return [nodes[i] for i in n["children"]]
+    def direct(n):
+        return norm(" ".join(n["text"]))
+    def descendants(n):
+        for c in children(n):
+            yield c
+            yield from descendants(c)
+    name = norm(NAMES[fund_id])
+    matches = []
+    for n in nodes:
+        if n["tag"] != "div":
+            continue
+        cs = children(n)
+        if not any(c["tag"] == "span" and c.get("joined") in ("確定", "確定値") for c in cs):
+            continue
+        if sum(direct(c) == name for c in descendants(n)) != 1:
+            continue
+        for d in descendants(n):
+            if d["tag"] != "div":
+                continue
+            parts = children(d)
+            if len(parts) < 5 or parts[1].get("joined") != "基準価額":
+                continue
+            if not direct(parts[4]).startswith("前日"):
+                continue
+            date_text = parts[0].get("joined", "")
+            m = re.fullmatch(r"(\d{1,2})/(\d{1,2})\s*\([^()]+\)", date_text)
+            if not m:
+                continue
+            month, day = map(int, m.groups())
+            date(2000, month, day)
+            nav = re.sub(r"\s+", "", parts[2].get("joined", ""))
+            previous = [c.get("joined", "") for c in children(parts[4]) if c["tag"] == "b"]
+            if len(previous) != 1 or yen(nav) <= 0 or yen(previous[0]) <= 0:
+                continue
+            matches.append(dict(name=NAMES[fund_id], stage="確定値", nav=nav,
+                                previous_nav=previous[0], basis_month_day=(month, day)))
+    if len(matches) != 1:
+        raise ValueError("missing or duplicate nested final card")
+    return matches[0]
