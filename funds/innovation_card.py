@@ -100,3 +100,78 @@ def extract_nested_final(body, fund_id="innovation"):
     if len(matches) != 1:
         raise ValueError("missing or duplicate nested final card")
     return matches[0]
+
+
+def extract_nested_forecast(body, fund_id="innovation"):
+    """Extract the observed provisional card, without resolving its basis year."""
+    nodes = parse_tree(body).nodes
+
+    def children(node):
+        return [nodes[i] for i in node["children"]]
+
+    def joined(node):
+        return node.get("joined", "")
+
+    def direct(node):
+        return norm(" ".join(node["text"]))
+
+    def descendants(node):
+        for child in children(node):
+            yield child
+            yield from descendants(child)
+
+    def amount(text):
+        return yen(re.sub(r"\s+", "", text))
+
+    def bounds(node):
+        # The observed range uses <b> for the separator; it may be empty in
+        # sanitized diagnostics. Preserve the order of the two surrounding text nodes.
+        parts = [norm(part) for part in node["text"] if norm(part)]
+        sep = children(node)
+        if (len(parts) != 2 or len(sep) != 1 or sep[0]["tag"] != "b"
+                or joined(sep[0]) not in {"", "~", "〜", "–", "−", "-"}):
+            raise ValueError("invalid forecast range")
+        return tuple(amount(part.removesuffix("円") + "円") for part in parts)
+
+    cards = []
+    name = norm(NAMES[fund_id])
+    stages = set(STAGES)
+    for node in nodes:
+        if node["tag"] != "div":
+            continue
+        badges = [joined(c) for c in children(node) if c["tag"] == "span" and joined(c) in stages]
+        if badges != ["暫定予想"]:
+            continue
+        inner = list(descendants(node))
+        if sum(direct(c) == name for c in inner) != 1:
+            continue
+        for block in inner:
+            parts = children(block)
+            if (block["tag"] != "div" or len(parts) < 6
+                    or joined(parts[1]) != "推定基準価額"):
+                continue
+            date_text = joined(parts[0])
+            m = re.fullmatch(r"(\d{1,2})/(\d{1,2})\s*\(([^()]+)\)", date_text)
+            if not m:
+                continue
+            month, day = map(int, m.groups()[:2])
+            date(2000, month, day)
+            fields = parts[4:]
+            ranges = [children(c) for c in fields
+                      if children(c) and joined(children(c)[0]) == "予想レンジ"]
+            previous = [c for c in fields if direct(c).startswith("前日") and "基準価額" in direct(c)]
+            if len(ranges) != 1 or len(ranges[0]) != 2 or len(previous) != 1:
+                raise ValueError("invalid forecast fields")
+            previous_values = [joined(c) for c in children(previous[0]) if c["tag"] == "b"]
+            if len(previous_values) != 1:
+                raise ValueError("invalid previous NAV")
+            nav, previous_nav = amount(joined(parts[2])), amount(previous_values[0])
+            low, high = bounds(ranges[0][1])
+            if not (0 < low <= nav <= high and previous_nav > 0):
+                raise ValueError("invalid forecast range or NAV")
+            cards.append(dict(name=NAMES[fund_id], stage="暫定予想", nav=nav,
+                              previous_nav=previous_nav, low=low, high=high,
+                              basis_month_day=(month, day), basis_date_raw=date_text))
+    if len(cards) != 1:
+        raise ValueError("missing or duplicate nested forecast card")
+    return cards[0]
