@@ -42,7 +42,7 @@ See time-window-verification.md for morning/evening acceptance requirements.
 
 The index table's `推定基準価額` is an estimate, separate from
 `前日基準価額`; the table parser does not assign a basis date or claim finality.
-The observed Innovation `暫定予想` card is parsed separately from the final
-card and includes its displayed month/day, NAV, previous NAV and range.
+The observed Innovation `暫定予想` and `最終予想` cards use the same forecast
+layout. Both are parsed separately from the `確定値` card and includes its displayed month/day, NAV, previous NAV and range.
 This is structural diagnostics only. The probe still fails closed for nested
 cards without a resolved basis year and does not change the reporting pipeline.

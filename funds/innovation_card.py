@@ -103,7 +103,7 @@ def extract_nested_final(body, fund_id="innovation"):
 
 
 def extract_nested_forecast(body, fund_id="innovation"):
-    """Extract the observed provisional card, without resolving its basis year."""
+    """Extract an observed forecast card, without resolving its basis year."""
     nodes = parse_tree(body).nodes
 
     def children(node):
@@ -140,7 +140,7 @@ def extract_nested_forecast(body, fund_id="innovation"):
         if node["tag"] != "div":
             continue
         badges = [joined(c) for c in children(node) if c["tag"] == "span" and joined(c) in stages]
-        if badges != ["暫定予想"]:
+        if len(badges) != 1 or badges[0] not in {"暫定予想", "最終予想"}:
             continue
         inner = list(descendants(node))
         if sum(direct(c) == name for c in inner) != 1:
@@ -169,7 +169,7 @@ def extract_nested_forecast(body, fund_id="innovation"):
             low, high = bounds(ranges[0][1])
             if not (0 < low <= nav <= high and previous_nav > 0):
                 raise ValueError("invalid forecast range or NAV")
-            cards.append(dict(name=NAMES[fund_id], stage="暫定予想", nav=nav,
+            cards.append(dict(name=NAMES[fund_id], stage=badges[0], nav=nav,
                               previous_nav=previous_nav, low=low, high=high,
                               basis_month_day=(month, day), basis_date_raw=date_text))
     if len(cards) != 1:
