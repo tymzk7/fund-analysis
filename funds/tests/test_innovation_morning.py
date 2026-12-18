@@ -24,9 +24,20 @@ class MorningForecastTests(unittest.TestCase):
     def test_masked_separator_can_be_empty(self):
         self.assertEqual(extract_nested_forecast(CARD.replace("〜", "").encode())["low"], 9700)
 
-    def test_never_final(self):
-        with self.assertRaises(ValueError):
-            extract_nested_final(CARD.encode())
+    def test_final_forecast_remains_forecast_not_official(self):
+        final_forecast = CARD.replace("暫定予想", "最終予想").encode()
+        row = extract_nested_forecast(final_forecast)
+        self.assertEqual((row["stage"], row["nav"], row["low"], row["high"]),
+                         ("最終予想", 9800, 9700, 9900))
+        self.assertNotIn("basis_date", row)
+        for html in (CARD.encode(), final_forecast):
+            with self.subTest(html=html):
+                with self.assertRaises(ValueError):
+                    extract_nested_final(html)
+
+    def test_two_different_forecast_cards_are_ambiguous(self):
+        with self.assertRaisesRegex(ValueError, "missing or duplicate"):
+            extract_nested_forecast((CARD + CARD.replace("暫定予想", "最終予想")).encode())
 
     def test_rejects_duplicates_and_other_fund(self):
         for html in (CARD + CARD, CARD.replace(NAMES["innovation"], "別ファンド")):
@@ -38,7 +49,7 @@ class MorningForecastTests(unittest.TestCase):
         for html in (
             CARD.replace("9,900", "9,750"),
             CARD.replace("予想レンジ", "参考"),
-            CARD.replace("暫定予想", "最終予想"),
+            CARD.replace("暫定予想", "確定値"),
             CARD.replace("暫定予想", "暫定予想</span><span>確定値"),
         ):
             with self.subTest(html=html):
