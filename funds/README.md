@@ -53,6 +53,8 @@ confirmation. Weekday forecast and evening/manual cards target the slot date;
 a morning `確定値` targets the previous reviewed business day. For the
 Saturday slot that means Friday final only; a future forecast is not enrolled
 in the date check. An overnight delay crossing the slot date is rejected.
-The undated All Country table remains unverified even if its figures parse.
+The All Country date comes from its exact fund card in the same response,
+not the undated table row or the page timestamp. The reported figure and
+previous value must match between card and row, or the basis remains unverified.
 The diagnostic job fails if either basis is unverified and does not change
 the reporting pipeline.

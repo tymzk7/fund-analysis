@@ -40,3 +40,36 @@ def validate_trial_basis(card, fetched_jst, *, slot, slot_date):
         return expected
     return resolve_basis_date(card.get("basis_date_raw", ""), fetched_jst,
                               expected_date=expected, business_days=TRIAL_BUSINESS_DAYS)
+
+
+def unique_nested_card(body, fund_id):
+    """Do not choose between ambiguous matches or forecast and final cards."""
+    from funds.innovation_card import extract_nested_final, extract_nested_forecast
+
+    cards = []
+    for extract in (extract_nested_forecast, extract_nested_final):
+        try:
+            cards.append(extract(body, fund_id))
+        except ValueError as exc:
+            # A different stage is expected not to match; invalid recognized
+            # data should still fail rather than fall back to another layout.
+            if str(exc) not in {"missing nested forecast card", "missing nested final card"}:
+                raise
+    if len(cards) != 1:
+        raise ValueError("no unique dated fund card")
+    return cards[0]
+
+
+def matching_index_card(body, fund_id, listed):
+    """Require one dated fund card whose values agree with the index row."""
+    from funds.kabulab import yen
+    card = unique_nested_card(body, fund_id)
+
+    def value(key):
+        v = card[key]
+        return yen(v) if isinstance(v, str) else v
+
+    if (value("nav") != listed["nav"] or value("previous_nav") != listed["previous_nav"]
+            or (listed.get("stage") == "推定" and STAGES[card["stage"]] != "forecast")):
+        raise ValueError("index card and row disagree")
+    return card

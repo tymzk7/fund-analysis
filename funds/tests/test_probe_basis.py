@@ -51,3 +51,22 @@ class TrialBasisTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different slot and fetch"):
             validate_trial_basis({"stage": "確定値", "basis_date_raw": "12/18(金)"}, when,
                                  slot="evening", slot_date=date(2026, 12, 18))
+
+
+class IndexDateEvidenceTests(unittest.TestCase):
+    def test_requires_card_and_agreement_with_table(self):
+        from funds.probe_basis import matching_index_card
+        from funds.kabulab import NAMES
+        card = f"""<div><span>暫定予想</span><div>{NAMES['all_country']}</div>
+        <div><div>12/18(金)</div><div>推定基準価額</div><div>35,500円</div>
+        <div>+100円</div><div><span>予想レンジ</span><span>35,400<b>〜</b>35,600</span></div>
+        <div>前日基準価額 <b>35,400円</b></div></div></div>"""
+        row = dict(nav=35500, previous_nav=35400, stage="推定")
+        got = matching_index_card(card.encode(), "all_country", row)
+        self.assertEqual(got["basis_date_raw"], "12/18(金)")
+        with self.assertRaisesRegex(ValueError, "disagree"):
+            matching_index_card(card.encode(), "all_country", dict(row, previous_nav=35401))
+        with self.assertRaisesRegex(ValueError, "no unique"):
+            matching_index_card(b"<div>2026/12/18 updated</div>", "all_country", row)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            matching_index_card((card + card).encode(), "all_country", row)
