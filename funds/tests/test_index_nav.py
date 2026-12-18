@@ -49,3 +49,14 @@ class IndexNavTests(unittest.TestCase):
             "前日比", "1ヶ月", "3ヶ月", "1年", "予想"])
         with self.assertRaisesRegex(ValueError, "ambiguous NAV header"):
             extract_index_nav(wrong, NAME)
+
+    def test_morning_estimate_is_not_final(self):
+        header = ["ファンド", "前日基準価額", "推定基準価額", "前日比", "予想レンジ"]
+        values = [NAME, "35,600円", "35,500円", "-0.2%", "35,400〜35,800"]
+        self.assertEqual(extract_index_nav(make_html(header=header, values=values), NAME),
+                         {"nav": 35500, "previous_nav": 35600, "stage": "推定"})
+
+    def test_estimate_and_unqualified_current_header_are_ambiguous(self):
+        header = ["ファンド", "前日基準価額", "推定基準価額", "基準価額"]
+        with self.assertRaisesRegex(ValueError, "ambiguous NAV header"):
+            extract_index_nav(make_html(header=header, values=[NAME, "3", "4", "5"]), NAME)

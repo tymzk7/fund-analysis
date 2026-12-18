@@ -143,7 +143,9 @@ def extract_index_nav(body, name):
     headers = table["headers"][0]
     nav_indices = [
         i for i, label in enumerate(headers)
-        if "基準価額" in label and not any(x in label for x in ("前日", "前営業日", "予想", "推定", "速報"))
+        if label == "推定基準価額" or (
+            "基準価額" in label and not any(x in label for x in ("前日", "前営業日", "予想", "推定", "速報"))
+        )
     ]
     previous_indices = [
         i for i, label in enumerate(headers)
@@ -161,5 +163,8 @@ def extract_index_nav(body, name):
         if result <= 0:
             raise ValueError("invalid NAV")
         return result
-    return {"nav": number(row[nav_indices[0]]),
-            "previous_nav": number(row[previous_indices[0]])}
+    result = {"nav": number(row[nav_indices[0]]),
+              "previous_nav": number(row[previous_indices[0]])}
+    if headers[nav_indices[0]] == "推定基準価額":
+        result["stage"] = "推定"
+    return result

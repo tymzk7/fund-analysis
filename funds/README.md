@@ -37,3 +37,12 @@ HTML probe requires explicit access confirmation; a schema mismatch still
 fails the probe. The innovation card parser is experimental and currently
 fails against the observed live schema. No collector or schedule is enabled.
 See time-window-verification.md for morning/evening acceptance requirements.
+
+### Morning probe (2026-12-18, Actions run #32)
+
+The index table's `推定基準価額` is an estimate, separate from
+`前日基準価額`; the table parser does not assign a basis date or claim finality.
+The observed Innovation `暫定予想` card is parsed separately from the final
+card and includes its displayed month/day, NAV, previous NAV and range.
+This is structural diagnostics only. The probe still fails closed for nested
+cards without a resolved basis year and does not change the reporting pipeline.

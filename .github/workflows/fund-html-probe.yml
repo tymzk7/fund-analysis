@@ -45,7 +45,7 @@ jobs:
           import time
           from datetime import datetime
           from zoneinfo import ZoneInfo
-          from funds.innovation_card import extract_card, extract_nested_final
+          from funds.innovation_card import extract_card, extract_nested_final, extract_nested_forecast
           import os
           from datetime import timedelta
           now = datetime.now(ZoneInfo('Asia/Tokyo'))
@@ -168,7 +168,7 @@ jobs:
                               labels = ("基準価額", "純資産", "前日比", "騰落率", "ファンド", "更新", "確定", "予想", "前日", "当日", "昨日", "今日", "最新", "速報", "暫定", "最終", "現在", "前営業日", "翌営業日", "基準日", "実績", "推定", "日付")
                               print(path, "header semantic matches", [[ [label for label in labels if label in cell] for cell in row] for row in p.rows])
                       extracted = extract_index_nav(body, NAMES["all_country"])
-                      print(path, "schema-driven NAV extraction valid")
+                      print(path, "schema-driven NAV extraction valid; stage", extracted.get("stage", "unresolved"))
                   if path == "/maitsuki-bunpai/innovation-insight/":
                       shapes = inspect_innovation(body)
                       print(path, "innovation target paths", shapes["target_paths"])
@@ -183,6 +183,11 @@ jobs:
                               print(path, "nested final NAV extraction valid; basis year unresolved")
                           except ValueError:
                               print(path, "nested final NAV extraction failed")
+                              try:
+                                  extract_nested_forecast(body)
+                                  print(path, "nested provisional forecast and range extracted; basis year unresolved")
+                              except ValueError:
+                                  print(path, "nested provisional forecast extraction failed")
                           raise ValueError("innovation card schema mismatch")
                       if not shapes["target_paths"] or not shapes["nearby_label_shapes"]:
                           raise ValueError("innovation card structure missing")
