@@ -46,13 +46,16 @@ jobs:
           from datetime import datetime
           from zoneinfo import ZoneInfo
           from funds.innovation_card import extract_card, extract_nested_final, extract_nested_forecast
+          from funds.probe_basis import validate_trial_basis
           import os
           from datetime import timedelta
           now = datetime.now(ZoneInfo('Asia/Tokyo'))
           print('Probe JST:', now.isoformat())
           cron = os.environ.get('TRIGGER_CRON', '')
-          if cron:
-              hour = 8 if cron == '5 23 * * 0-5' else 21
+          planned = now
+          slot = {"": "manual", "5 23 * * 0-5": "morning", "5 12 * * 1-5": "evening"}.get(cron, "unknown")
+          if slot in {"morning", "evening"}:
+              hour = 8 if slot == "morning" else 21
               planned = now.replace(hour=hour, minute=5, second=0, microsecond=0)
               if planned > now:
                   planned -= timedelta(days=1)
@@ -169,6 +172,8 @@ jobs:
                               print(path, "header semantic matches", [[ [label for label in labels if label in cell] for cell in row] for row in p.rows])
                       extracted = extract_index_nav(body, NAMES["all_country"])
                       print(path, "schema-driven NAV extraction valid; stage", extracted.get("stage", "unresolved"))
+                      print(path, "basis unverified: no fund-level date in index table")
+                      failed = True
                   if path == "/maitsuki-bunpai/innovation-insight/":
                       shapes = inspect_innovation(body)
                       print(path, "innovation target paths", shapes["target_paths"])
@@ -179,22 +184,33 @@ jobs:
                       except (ValueError, KeyError) as exc:
                           print(path, "explicit card schema matched", False, "reason", str(exc) if str(exc) in ("missing or duplicate card", "missing required card fields", "duplicate card field", "invalid basis date", "unknown stage", "missing or invalid NAV") else type(exc).__name__)
                           try:
-                              partial = extract_nested_final(body)
-                              print(path, "nested final NAV extraction valid; basis year unresolved")
+                              card = extract_nested_final(body)
+                              print(path, "nested final NAV extraction valid; basis not yet checked")
                           except ValueError:
                               print(path, "nested final NAV extraction failed")
                               try:
-                                  forecast = extract_nested_forecast(body)
-                                  print(path, "nested forecast and range extracted; stage", forecast["stage"], "; basis year unresolved")
+                                  card = extract_nested_forecast(body)
+                                  print(path, "nested forecast and range extracted; stage", card["stage"])
                               except ValueError:
                                   print(path, "nested forecast extraction failed")
                                   raise ValueError("innovation card schema mismatch") from None
-                          raise ValueError("innovation basis year unresolved")
+                      try:
+                          validate_trial_basis(card, datetime.now(ZoneInfo("Asia/Tokyo")),
+                                               slot=slot, slot_date=planned.date())
+                      except ValueError as exc:
+                          reason = str(exc)
+                          reasons = {"invalid trial context", "outside reviewed trial calendar",
+                                     "different slot and fetch dates", "no same-day trial basis",
+                                     "invalid source date", "unresolved source year", "unexpected business date"}
+                          print(path, "basis unverified:", reason if reason in reasons else "invalid date")
+                          failed = True
+                      else:
+                          print(path, "basis matches trial target; no official NAV confirmation")
                       if not shapes["target_paths"] or not shapes["nearby_label_shapes"]:
                           raise ValueError("innovation card structure missing")
                   print(path, "HTTP 200", kind, "bytes", len(body), "tag counts", dict(parser.tags))
               except ValueError as exc:
-                  print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type", "ambiguous NAV header", "ambiguous header layout", "missing or duplicate fund row", "invalid NAV", "nested table", "incomplete table", "unclosed cell", "innovation card schema mismatch", "innovation basis year unresolved") else type(exc).__name__)
+                  print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type", "ambiguous NAV header", "ambiguous header layout", "missing or duplicate fund row", "invalid NAV", "nested table", "incomplete table", "unclosed cell", "innovation card schema mismatch") else type(exc).__name__)
                   failed = True
               except Exception as exc:
                   print(path, type(exc).__name__)

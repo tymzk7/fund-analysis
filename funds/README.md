@@ -44,5 +44,15 @@ The index table's `推定基準価額` is an estimate, separate from
 `前日基準価額`; the table parser does not assign a basis date or claim finality.
 The observed Innovation `暫定予想` and `最終予想` cards use the same forecast
 layout. Both are parsed separately from the `確定値` card and includes its displayed month/day, NAV, previous NAV and range.
-This is structural diagnostics only. The probe still fails closed for nested
-cards without a resolved basis year and does not change the reporting pipeline.
+The probe checks the date against a separately reviewed 17–23 December trial
+calendar (16 December is only a previous-day reference), using the
+[JPX calendar](https://www.jpx.co.jp/corporate/about-jpx/calendar/index.html)
+and [NYSE calendar](https://www.nyse.com/trade/hours-calendars) for this narrow
+window. It is not an ongoing fund-specific calendar or independent official NAV
+confirmation. Weekday forecast and evening/manual cards target the slot date;
+a morning `確定値` targets the previous reviewed business day. For the
+Saturday slot that means Friday final only; a future forecast is not enrolled
+in the date check. An overnight delay crossing the slot date is rejected.
+The undated All Country table remains unverified even if its figures parse.
+The diagnostic job fails if either basis is unverified and does not change
+the reporting pipeline.
