@@ -36,7 +36,7 @@ class MorningForecastTests(unittest.TestCase):
                     extract_nested_final(html)
 
     def test_two_different_forecast_cards_are_ambiguous(self):
-        with self.assertRaisesRegex(ValueError, "missing or duplicate"):
+        with self.assertRaisesRegex(ValueError, "duplicate nested forecast"):
             extract_nested_forecast((CARD + CARD.replace("暫定予想", "最終予想")).encode())
 
     def test_rejects_duplicates_and_other_fund(self):

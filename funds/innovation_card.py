@@ -35,8 +35,10 @@ def extract_card(body, fund_id="innovation"):
             fields[key] = parts[1]
         if fields:
             candidates.append(fields)
+    if not candidates:
+        raise ValueError("missing explicit card")
     if len(candidates) != 1:
-        raise ValueError("missing or duplicate card")
+        raise ValueError("duplicate explicit card")
     fields = candidates[0]
     if not {"nav", "previous_nav", "basis_date", "stage"} <= fields.keys():
         raise ValueError("missing required card fields")
@@ -97,8 +99,10 @@ def extract_nested_final(body, fund_id="innovation"):
                 continue
             matches.append(dict(name=NAMES[fund_id], stage="確定値", nav=nav,
                                 previous_nav=previous[0], basis_month_day=(month, day), basis_date_raw=date_text))
+    if not matches:
+        raise ValueError("missing nested final card")
     if len(matches) != 1:
-        raise ValueError("missing or duplicate nested final card")
+        raise ValueError("duplicate nested final card")
     return matches[0]
 
 
@@ -172,6 +176,8 @@ def extract_nested_forecast(body, fund_id="innovation"):
             cards.append(dict(name=NAMES[fund_id], stage=badges[0], nav=nav,
                               previous_nav=previous_nav, low=low, high=high,
                               basis_month_day=(month, day), basis_date_raw=date_text))
+    if not cards:
+        raise ValueError("missing nested forecast card")
     if len(cards) != 1:
-        raise ValueError("missing or duplicate nested forecast card")
+        raise ValueError("duplicate nested forecast card")
     return cards[0]
