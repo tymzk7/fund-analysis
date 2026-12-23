@@ -58,3 +58,23 @@ not the undated table row or the page timestamp. The reported figure and
 previous value must match between card and row, or the basis remains unverified.
 The diagnostic job fails if either basis is unverified and does not change
 the reporting pipeline.
+
+### Diagnostic replay after the December 21–23 trial
+
+The masked archives of runs #37–41 contain all ten fund page shapes. The
+All Country final card has a parenthetical NAV label, unlike the Innovation
+final card. The parser accepts known final-only qualifiers with an exact fund
+name, explicit final badge, date and previous NAV; unknown qualifiers fail.
+The archived qualifier was masked, so synthetic replay uses an explicit
+final-only qualifier and is not proof of the original text.
+
+The diagnostic artifact now includes a JSON record per fund with the phase,
+allowlisted error reason, stage and boolean/null results for row/card
+agreement, forecast range and basis-date validation on the **original
+response**. No raw prices, actual source dates, unrecognized text, URLs or
+attributes are written to that record. Structural HTML still masks all digits
+(and retains known label/weekday tokens only); this avoids confusing masked
+values or dates with observed ones. Test data must use independent synthetic
+amounts and dates to check agreement/mismatch and weekday logic. In particular,
+a successful replay is not a successful scheduled run or official NAV check.
+The trial calendar, trigger times and reporting pipeline are unchanged.

@@ -69,7 +69,10 @@ def matching_index_card(body, fund_id, listed):
         v = card[key]
         return yen(v) if isinstance(v, str) else v
 
-    if (value("nav") != listed["nav"] or value("previous_nav") != listed["previous_nav"]
-            or (listed.get("stage") == "推定" and STAGES[card["stage"]] != "forecast")):
-        raise ValueError("index card and row disagree")
+    if value("nav") != listed["nav"]:
+        raise ValueError("index card and row disagree (NAV)")
+    if value("previous_nav") != listed["previous_nav"]:
+        raise ValueError("index card and row disagree (previous NAV)")
+    if listed.get("stage") == "推定" and STAGES[card["stage"]] != "forecast":
+        raise ValueError("index card and row disagree (stage)")
     return card
