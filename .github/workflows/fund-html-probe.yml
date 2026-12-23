@@ -64,7 +64,9 @@ jobs:
               print('Latest eligible scheduled JST:', planned.isoformat(), 'delay minutes:', round((now-planned).total_seconds()/60, 1))
           from pathlib import Path
           from funds.fixture_html import sanitize
+          import json
           import re
+          from funds.probe_diagnostics import new_diagnostic, note_card, note_failure
           from funds.html_rows import candidates, extract_index_nav
           from funds.innovation_shapes import inspect as inspect_innovation
           from funds.kabulab import NAMES
@@ -123,10 +125,17 @@ jobs:
           robots = RobotFileParser()
           robots.parse(body.decode("utf-8-sig").splitlines())
           failed = False
+          directory = Path("probe-fixtures")
+          directory.mkdir(exist_ok=True)
           for path in ("/index-fund/", "/maitsuki-bunpai/innovation-insight/"):
+              fund = "all_country" if path == "/index-fund/" else "innovation"
+              diagnostic = new_diagnostic(fund)
+              diagnostic_path = directory / (now.strftime("%Y%m%dT%H%M%S") + "-" + fund + ".json")
               if not robots.can_fetch(agent, base + path):
                   print(path, "blocked by robots")
                   failed = True
+                  note_failure(diagnostic, ValueError("blocked by robots"))
+                  diagnostic_path.write_text(json.dumps(diagnostic, ensure_ascii=False), encoding="utf-8")
                   continue
               time.sleep(max(5, robots.crawl_delay(agent) or 0))
               try:
@@ -134,9 +143,7 @@ jobs:
                   if kind != "text/html":
                       raise ValueError("unexpected_content_type")
                   fixture = sanitize(body)
-                  directory = Path("probe-fixtures")
-                  directory.mkdir(exist_ok=True)
-                  fund = "all_country" if path == "/index-fund/" else "innovation"
+                  diagnostic["phase"] = "structure"
                   (directory / (now.strftime("%Y%m%dT%H%M%S") + "-" + fund + ".html")).write_text(fixture, encoding="utf-8")
                   parser = Structure()
                   parser.target = "オール・カントリー" if path == "/index-fund/" else "イノベーション・インサイト世界株式戦略ファンド"
@@ -170,11 +177,15 @@ jobs:
                               p.feed(header.group())
                               labels = ("基準価額", "純資産", "前日比", "騰落率", "ファンド", "更新", "確定", "予想", "前日", "当日", "昨日", "今日", "最新", "速報", "暫定", "最終", "現在", "前営業日", "翌営業日", "基準日", "実績", "推定", "日付")
                               print(path, "header semantic matches", [[ [label for label in labels if label in cell] for cell in row] for row in p.rows])
+                      diagnostic["phase"] = "index_row"
                       extracted = extract_index_nav(body, NAMES["all_country"])
+                      diagnostic["row_extracted"] = True
+                      diagnostic["phase"] = "index_card"
                       print(path, "schema-driven NAV extraction valid; stage", extracted.get("stage", "unresolved"))
                       card = matching_index_card(body, "all_country", extracted)
                       print(path, "dated index card agrees with row; stage", card["stage"])
                   if path == "/maitsuki-bunpai/innovation-insight/":
+                      diagnostic["phase"] = "innovation_card"
                       shapes = inspect_innovation(body)
                       print(path, "innovation target paths", shapes["target_paths"])
                       print(path, "innovation nearby label shapes", shapes["nearby_label_shapes"])
@@ -187,25 +198,24 @@ jobs:
                       print(path, "dated fund card extracted; stage", card["stage"])
                       if not shapes["target_paths"] or not shapes["nearby_label_shapes"]:
                           raise ValueError("innovation card structure missing")
+                  note_card(diagnostic, card)
+                  diagnostic["phase"] = "basis"
                   try:
                       validate_trial_basis(card, datetime.now(ZoneInfo("Asia/Tokyo")),
                                            slot=slot, slot_date=planned.date())
                   except ValueError as exc:
-                      reason = str(exc)
-                      reasons = {"invalid trial context", "outside reviewed trial calendar",
-                                 "different slot and fetch dates", "no same-day trial basis",
-                                 "invalid source date", "unresolved source year", "unexpected business date"}
-                      print(path, "basis unverified:", reason if reason in reasons else "invalid date")
+                      print(path, "basis unverified:", note_failure(diagnostic, exc))
                       failed = True
                   else:
+                      diagnostic["basis_verified"] = True
+                      diagnostic["phase"] = "complete"
                       print(path, "basis matches trial target; no official NAV confirmation")
                   print(path, "HTTP 200", kind, "bytes", len(body), "tag counts", dict(parser.tags))
-              except ValueError as exc:
-                  print(path, str(exc) if str(exc) in ("unexpected_status", "empty_body", "size_limit_exceeded", "unexpected_content_type", "ambiguous NAV header", "ambiguous header layout", "missing or duplicate fund row", "invalid NAV", "nested table", "incomplete table", "unclosed cell", "no unique dated fund card", "index card and row disagree", "duplicate nested forecast card", "duplicate nested final card", "duplicate explicit card") else type(exc).__name__)
-                  failed = True
               except Exception as exc:
-                  print(path, type(exc).__name__)
+                  print(path, "phase:", diagnostic["phase"], "failure:", note_failure(diagnostic, exc))
                   failed = True
+              finally:
+                  diagnostic_path.write_text(json.dumps(diagnostic, ensure_ascii=False), encoding="utf-8")
           if failed:
               raise SystemExit(1)
           PY
@@ -214,6 +224,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: fund-fixtures-${{ github.run_id }}-${{ github.run_attempt }}
-          path: probe-fixtures/*.html
+          path: |
+            probe-fixtures/*.html
+            probe-fixtures/*.json
           retention-days: 7
           if-no-files-found: warn

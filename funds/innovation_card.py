@@ -8,6 +8,13 @@ from datetime import date
 from funds.innovation_shapes import parse_tree, norm
 from funds.kabulab import NAMES, STAGES, yen
 
+# The final badge, exact fund name, date and previous NAV remain required.
+# Do not accept arbitrary parenthetical labels (e.g. estimates or previous NAV).
+FINAL_NAV_LABELS = {"基準価額"} | {
+    f"基準価額({suffix})"
+    for suffix in ("実績", "実績値", "実測", "実測値", "確報", "確定", "確定値", "実値")
+}
+
 LABELS = {
     "基準価額": "nav", "前日基準価額": "previous_nav",
     "基準日": "basis_date", "確定区分": "stage",
@@ -55,6 +62,12 @@ def extract_card(body, fund_id="innovation"):
     for key in required:
         if key not in fields or yen(fields[key]) <= 0:
             raise ValueError("missing or invalid NAV")
+    if STAGES[fields["stage"]] == "forecast":
+        nav, low, high = (yen(fields[key]) for key in ("nav", "low", "high"))
+        if low > high:
+            raise ValueError("nonpositive NAV or inverted range")
+        if not low <= nav <= high:
+            raise ValueError("forecast NAV outside range")
     return dict(fields, name=NAMES[fund_id])
 
 def extract_nested_final(body, fund_id="innovation"):
@@ -83,7 +96,7 @@ def extract_nested_final(body, fund_id="innovation"):
             if d["tag"] != "div":
                 continue
             parts = children(d)
-            if len(parts) < 5 or parts[1].get("joined") != "基準価額":
+            if len(parts) < 5 or not parts[1].get("joined", "").startswith("基準価額"):
                 continue
             if not direct(parts[4]).startswith("前日"):
                 continue
@@ -91,12 +104,19 @@ def extract_nested_final(body, fund_id="innovation"):
             m = re.fullmatch(r"(\d{1,2})/(\d{1,2})\s*\([^()]+\)", date_text)
             if not m:
                 continue
+            if parts[1].get("joined") not in FINAL_NAV_LABELS:
+                raise ValueError("unsupported final NAV label")
             month, day = map(int, m.groups())
-            date(2000, month, day)
+            try:
+                date(2000, month, day)
+            except ValueError:
+                raise ValueError("invalid card month/day") from None
             nav = re.sub(r"\s+", "", parts[2].get("joined", ""))
             previous = [c.get("joined", "") for c in children(parts[4]) if c["tag"] == "b"]
-            if len(previous) != 1 or yen(nav) <= 0 or yen(previous[0]) <= 0:
-                continue
+            if len(previous) != 1:
+                raise ValueError("invalid previous NAV")
+            if yen(nav) <= 0 or yen(previous[0]) <= 0:
+                raise ValueError("nonpositive NAV")
             matches.append(dict(name=NAMES[fund_id], stage="確定値", nav=nav,
                                 previous_nav=previous[0], basis_month_day=(month, day), basis_date_raw=date_text))
     if not matches:
@@ -159,7 +179,10 @@ def extract_nested_forecast(body, fund_id="innovation"):
             if not m:
                 continue
             month, day = map(int, m.groups()[:2])
-            date(2000, month, day)
+            try:
+                date(2000, month, day)
+            except ValueError:
+                raise ValueError("invalid card month/day") from None
             fields = parts[4:]
             ranges = [children(c) for c in fields
                       if children(c) and joined(children(c)[0]) == "予想レンジ"]
@@ -171,8 +194,10 @@ def extract_nested_forecast(body, fund_id="innovation"):
                 raise ValueError("invalid previous NAV")
             nav, previous_nav = amount(joined(parts[2])), amount(previous_values[0])
             low, high = bounds(ranges[0][1])
-            if not (0 < low <= nav <= high and previous_nav > 0):
-                raise ValueError("invalid forecast range or NAV")
+            if not (0 < nav and 0 < previous_nav and 0 < low <= high):
+                raise ValueError("nonpositive NAV or inverted range")
+            if not low <= nav <= high:
+                raise ValueError("forecast NAV outside range")
             cards.append(dict(name=NAMES[fund_id], stage=badges[0], nav=nav,
                               previous_nav=previous_nav, low=low, high=high,
                               basis_month_day=(month, day), basis_date_raw=date_text))

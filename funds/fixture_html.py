@@ -6,7 +6,7 @@ from funds.kabulab import NAMES
 
 TAGS = set("html body main section article div span h1 h2 h3 p b strong small table thead tbody tr th td a details summary br ul li dl dt dd time".split())
 HIDDEN = set("head script style template noscript svg iframe object textarea".split())
-LABELS = sorted(set(NAMES.values()) | set("基準価額 前営業日 前日比 前日 確定値 確定 暫定予想 最終予想 速報値 速報 予想 推定 レンジ 上限 下限 分配金 ファンド 基準日 更新日時 更新 日付 当日 今日 昨日 最新 円 年 月 日".split()), key=len, reverse=True)
+LABELS = sorted(set(NAMES.values()) | set("基準価額 前営業日 前日比 前日 確定値 確定 暫定予想 最終予想 速報値 速報 予想 推定 レンジ 上限 下限 分配金 ファンド 基準日 更新日時 更新 日付 当日 今日 昨日 最新 実績 実績値 実測 実測値 確報 実値 円 年 月 日 火 水 木 金 土 曜".split()), key=len, reverse=True)
 TOKEN = re.compile("|".join(map(re.escape, LABELS)) + r"|[0-9０-９]+|[\s,，.．%％+＋−－:/：年月日()（）~〜～-]+|.", re.S)
 
 class Fixture(HTMLParser):
